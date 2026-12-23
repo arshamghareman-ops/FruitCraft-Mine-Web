@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FruitCraft | معدن طلا</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="wrap">
+<header><div class="brand">⛏️ <span>FRUITCRAFT</span></div><div class="pill" id="connection">آفلاین</div></header>
+<section class="hero"><p class="eyebrow">MINE CONTROL CENTER</p><h1>داشبورد معدن طلا</h1><p>وضعیت واقعی معدن از سرور بازی دریافت می‌شود.</p></section>
+<section class="panel" id="activationPanel" {% if subscription %}hidden{% endif %}>
+<h2>فعال‌سازی اشتراک</h2><p class="muted">کد اشتراکی را که از مدیر دریافت کرده‌اید وارد کنید.</p>
+<div class="field"><input id="subscriptionCode" type="text" placeholder="کد اشتراک FC-..." autocomplete="off"><button id="activateBtn">فعال‌سازی</button></div>
+<p class="muted">مدیر سایت: <a href="/admin/login">ورود به پنل مدیریت</a></p>
+</section>
+<section class="panel" id="loginPanel" {% if not subscription %}hidden{% endif %}>
+<h2>اتصال به حساب بازی</h2><p class="muted">Restore Key فقط برای اتصال استفاده می‌شود و در فایل یا تاریخچه ذخیره نمی‌شود.</p>
+<div class="field"><input id="restoreKey" type="password" placeholder="Restore Key" autocomplete="off"><button id="loginBtn">اتصال حساب</button></div>
+</section>
+<section id="dashboard" hidden>
+<div class="stats">
+<div class="stat"><span>بازیکن</span><strong id="name">---</strong></div>
+<div class="stat"><span>موجودی طلا</span><strong id="gold">0</strong></div>
+<div class="stat"><span>سطح معدن</span><strong id="level">0</strong></div>
+<div class="stat"><span>استخراج</span><strong id="extraction">0</strong></div>
+</div>
+<section class="panel">
+<div class="row"><h2>وضعیت سرور</h2><button class="ghost" id="refreshBtn">به‌روزرسانی</button></div>
+<div class="statusline"><span>اجازه برداشت</span><b id="allowed">---</b></div>
+<div class="statusline"><span>وضعیت CAPTCHA</span><b id="captcha">---</b></div>
+<div class="statusline"><span>وضعیت معدن خودکار</span><b id="autoState">خاموش</b></div>
+<p class="muted" id="serverTime">زمان سرور: --</p>
+</section>
+<section class="panel">
+<h2>برداشت دستی</h2><p class="muted">دکمه برداشت فقط وقتی فعال است که سرور بازی اجازه داده باشد.</p>
+<button class="primary" id="collectBtn" disabled>برداشت طلا</button>
+</section>
+<section class="panel">
+<h2>معدن خودکار</h2><p class="muted">فاصله بررسی را به ثانیه وارد کن. در هر نوبت ابتدا وضعیت واقعی سرور بررسی می‌شود؛ اگر برداشت مجاز نباشد، هیچ برداشتی انجام نمی‌شود.</p>
+<div class="field"><input id="seconds" type="text" inputmode="numeric" pattern="[0-9۰-۹٠-٩]+" value="182" aria-label="فاصله بررسی به ثانیه"><button class="primary" id="startBtn">شروع معدن</button><button class="danger" id="stopBtn">توقف</button></div>
+<p class="muted">حداقل {{ min_interval }} ثانیه؛ حداکثر ۲۴ ساعت. مقدار ۱۸۲ ثانیه هم پذیرفته می‌شود.</p><p class="muted" id="autoCountdown">هنگام فعال بودن، وضعیت سرور خودکار تازه‌سازی می‌شود.</p>
+</section>
+<section class="panel"><div class="row"><h2>آخرین نتیجه</h2><button class="ghost" id="logoutBtn">خروج از حساب</button></div><p id="lastResult" class="muted">هنوز برداشتی ثبت نشده است.</p></section>
+<section class="panel"><h2>تاریخچه برداشت</h2><div id="history" class="history muted">تاریخچه خالی است.</div></section>
+</section>
+<div id="message" class="message" role="status">آماده اتصال</div>
+<footer>FruitCraft Mine Web · برداشت فقط با مجوز سرور بازی</footer>
+</main>
+<script>
+const CSRF={{ csrf|tojson }};
+const HAS_SUBSCRIPTION={{ (subscription is not none)|tojson }};
+const $=id=>document.getElementById(id);
+async function api(path,body=null){
+ const r=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':CSRF}:{},body:body?JSON.stringify(body):undefined});
+ const data=await r.json(); if(!r.ok)throw new Error(data.error||data.message||'خطای ارتباط'); return data;
+}
+function say(t){$('message').textContent=t;}
+function num(v){return Number(v||0).toLocaleString('en-US');}
+function westernDigits(v){return String(v).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+function render(g){
+ const connected=!!g.connected;
+ $('loginPanel').hidden=connected;$('dashboard').hidden=!connected;
+ $('connection').textContent=connected?'متصل':'آفلاین';
+ if(!connected)return;
+ $('name').textContent=g.name||'---';$('gold').textContent=num(g.gold);
+ $('level').textContent=num(g.level);$('extraction').textContent=num(g.extraction);
+ $('allowed').textContent=g.collect_allowed?'مجاز ✅':'فعلاً غیرمجاز ⏳';
+ $('allowed').className=g.collect_allowed?'good':'warn';
+ $('captcha').textContent=g.captcha?'موردنیاز ⚠️':'نیاز نیست ✅';
+ $('autoState').textContent=g.auto?'روشن · هر '+g.interval+' ثانیه':'خاموش';
+ $('autoCountdown').textContent=g.auto?'معدن فعال است؛ بررسی مجوز برداشت هر '+g.interval+' ثانیه انجام می‌شود.':'معدن خاموش است.';
+ $('collectBtn').disabled=!g.collect_allowed||g.captcha;
+ $('serverTime').textContent='زمان سرور: '+(g.server_now??'نامشخص');
+ if(g.last_result)$('lastResult').textContent='برداشت: '+num(g.last_result.collected_gold)+' | موجودی: '+num(g.last_result.player_gold)+' | '+(g.last_result.time||'');
+ if(g.last_error)say('خطای معدن: '+g.last_error);
+}
+async function refresh(){if(!HAS_SUBSCRIPTION)return;try{const d=await api('/api/status');render(d.game);}catch(e){say(e.message);}}
+async function history(){if(!HAS_SUBSCRIPTION)return;try{const d=await api('/api/history');$('history').innerHTML='';if(!d.history.length){$('history').textContent='تاریخچه خالی است.';return;}d.history.forEach(x=>{const p=document.createElement('p');p.textContent=x.time+' · برداشت '+num(x.gold)+' · موجودی '+num(x.balance);$('history').appendChild(p);});}catch(e){}}
+$('activateBtn').onclick=async()=>{const code=$('subscriptionCode').value.trim();if(!code){say('کد اشتراک را وارد کن.');return;}try{const d=await api('/api/activate',{code});$('activationPanel').hidden=true;$('loginPanel').hidden=false;say(d.message);}catch(e){say(e.message);}};
+$('loginBtn').onclick=async()=>{const key=$('restoreKey').value.trim();if(!key){say('Restore Key را وارد کن.');return;}say('در حال اتصال...');try{const d=await api('/api/login',{restore_key:key});$('restoreKey').value='';render(d.game);say(d.message);await history();}catch(e){$('restoreKey').value='';say(e.message);}};
+$('refreshBtn').onclick=async()=>{say('در حال دریافت وضعیت از سرور...');try{const d=await api('/api/refresh',{});render(d.game);say('وضعیت به‌روز شد.');}catch(e){say(e.message);}};
+$('collectBtn').onclick=async()=>{if(!confirm('درخواست برداشت به سرور بازی ارسال شود؟'))return;$('collectBtn').disabled=true;say('در حال بررسی مجوز و ارسال برداشت...');try{const d=await api('/api/collect',{});say(d.message||'درخواست انجام شد.');if(d.game)render(d.game);await refresh();await history();}catch(e){say(e.message);} };
+$('startBtn').onclick=async()=>{const seconds=Number(westernDigits($('seconds').value).trim());if(!Number.isInteger(seconds)||seconds<{{ min_interval }}||seconds>86400){say('زمان واردشده معتبر نیست.');return;}try{const d=await api('/api/auto/start',{seconds});say(d.message);await refresh();}catch(e){say(e.message);}};
+$('stopBtn').onclick=async()=>{try{const d=await api('/api/auto/stop',{});say(d.message);await refresh();}catch(e){say(e.message);}};
+$('logoutBtn').onclick=async()=>{if(!confirm('از حساب بازی خارج شوی؟'))return;try{const d=await api('/api/logout',{});render({connected:false});say(d.message);}catch(e){say(e.message);}};
+if(HAS_SUBSCRIPTION){refresh();history();}setInterval(refresh,5000);
+</script>
+</body></html>
